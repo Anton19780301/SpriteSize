@@ -9,9 +9,9 @@ Item {
 
     property string editFolderPath: ""
     property string previewFileUrl: ""
-    property var selectedFiles: ({}) // Словарь выбранных файлов { "fileName": true/false }
+    property var selectedFiles: ({})
+    property color selectedBorderColor: "#D4AF37" // Благородный золотой по умолчанию
 
-    // Помощник для подсчета выбранных файлов
     function getCheckedFileNames() {
         let list = []
         for (var i = 0; i < folderModel.count; i++) {
@@ -62,6 +62,16 @@ Item {
         }
     }
 
+    ColorDialog {
+        id: borderColorDialog
+        title: qsTr("Выберите цвет рамки")
+        selectedColor: root.selectedBorderColor
+        onAccepted: {
+            root.selectedBorderColor = selectedColor
+            previewCanvas.requestPaint()
+        }
+    }
+
     Connections {
         target: imageProcessor
         enabled: typeof imageProcessor !== "undefined"
@@ -84,13 +94,13 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 25
-        spacing: 15
+        anchors.margins: 20
+        spacing: 12
 
         // ВЕРХНЯЯ ПАНЕЛЬ: Выбор папки
         RowLayout {
             Layout.fillWidth: true
-            spacing: 10
+            spacing: 8
 
             TextField {
                 Layout.fillWidth: true
@@ -126,7 +136,7 @@ Item {
             }
         }
 
-        // ОСНОВНАЯ РАБОЧАЯ ОБЛАСТЬ (3 колонки: Список | Настройки правки | Живое превью)
+        // ОСНОВНАЯ РАБОЧАЯ ОБЛАСТЬ
         SplitView {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -134,8 +144,8 @@ Item {
 
             // 1. КОЛОНКА: Список файлов
             ColumnLayout {
-                SplitView.preferredWidth: 260
-                SplitView.minimumWidth: 180
+                SplitView.preferredWidth: 230
+                SplitView.minimumWidth: 160
                 spacing: 6
 
                 RowLayout {
@@ -168,14 +178,14 @@ Item {
 
                         delegate: Rectangle {
                             width: editListView.width
-                            height: 32
+                            height: 30
                             color: model.fileUrl === root.previewFileUrl ? (window.isDarkMode ? "#2C3E50" : "#E3F2FD") : "transparent"
 
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 8
-                                anchors.rightMargin: 8
-                                spacing: 8
+                                anchors.leftMargin: 6
+                                anchors.rightMargin: 6
+                                spacing: 6
 
                                 CheckBox {
                                     checked: root.selectedFiles[model.fileName] !== false
@@ -205,64 +215,60 @@ Item {
                 }
             }
 
-            // 2. КОЛОНКА: Инструменты правки (Закругление углов)
+            // 2. КОЛОНКА: Инструменты правки
             ScrollView {
                 SplitView.fillWidth: true
-                SplitView.minimumWidth: 260
+                SplitView.minimumWidth: 280
                 clip: true
 
                 ColumnLayout {
                     width: parent.width - 20
                     anchors.left: parent.left
                     anchors.leftMargin: 10
-                    spacing: 14
+                    spacing: 10
 
+                    // --- СЕКЦИЯ 1: ЗАКРУГЛЕНИЕ УГЛОВ ---
                     Label {
-                        text: qsTr("Инструмент: Закругление углов")
+                        text: qsTr("1. Закругление углов")
                         font.bold: true
-                        font.pointSize: 12
-                        color: window.isDarkMode ? "#FFFFFF" : "#333333"
+                        font.pointSize: 11
+                        color: window.isDarkMode ? "#61AFEF" : "#0D6EFD"
                     }
 
-                    // Выбор способа задания радиуса
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 10
+                        spacing: 8
                         Label {
-                            text: qsTr("Единицы радиуса:")
-                            font.pointSize: 10
+                            text: qsTr("Единицы:")
+                            font.pointSize: 9
                             color: window.isDarkMode ? "#E0E0E0" : "#333333"
                         }
                         ComboBox {
                             id: radiusUnitCombo
                             Layout.fillWidth: true
                             model: [qsTr("Пиксели (px)"), qsTr(
-                                    "Проценты (%) — 50% = круг")]
+                                    "Проценты (%) — 50% круг")]
                             currentIndex: 1
                             onCurrentIndexChanged: {
-                                radiusSlider.value = currentIndex === 0 ? 16 : 20
+                                radiusSlider.value = currentIndex === 0 ? 12 : 15
                                 previewCanvas.requestPaint()
                             }
                         }
                     }
 
-                    // Слайдер + точный ввод числа
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 10
-
+                        spacing: 8
                         Slider {
                             id: radiusSlider
                             Layout.fillWidth: true
                             from: 0
                             to: radiusUnitCombo.currentIndex === 0 ? 256 : 50
                             stepSize: 1
-                            value: 20
+                            value: 15
                             onValueChanged: previewCanvas.requestPaint()
                         }
-
                         SpinBox {
-                            id: radiusSpin
                             from: 0
                             to: radiusUnitCombo.currentIndex === 0 ? 256 : 50
                             value: radiusSlider.value
@@ -272,12 +278,12 @@ Item {
                             }
                         }
                     }
-
                     CheckBox {
                         id: pixelEdgesCheck
                         text: qsTr("Пиксельные края (без сглаживания)")
                         checked: false
-                        font.pointSize: 10
+                        font.pointSize: 9
+                        onCheckedChanged: previewCanvas.requestPaint()
                         contentItem: Text {
                             text: parent.text
                             font: parent.font
@@ -285,38 +291,123 @@ Item {
                             leftPadding: parent.indicator.width + parent.spacing
                             verticalAlignment: Text.AlignVCenter
                         }
-                        ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Отключает полупрозрачное сглаживание по краям. Подходит для пиксель-арта.")
                     }
-                    Label {
+                    Rectangle {
                         Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        font.pointSize: 8
-                        color: window.isDarkMode ? "#888888" : "#666666"
-                        text: qsTr("Примечание: файлы JPG/BMP будут автоматически сохранены в PNG для поддержки прозрачных углов. Исходники сохранятся в папку _backup_edit.")
+                        height: 1
+                        color: window.isDarkMode ? "#3E4451" : "#E0E0E0"
+                    }
+                    // --- СЕКЦИЯ 2: РАМКА И ОБЪЕМ ---
+                    Label {
+                        text: qsTr("2. Рамка иконок")
+                        font.bold: true
+                        font.pointSize: 11
+                        color: window.isDarkMode ? "#61AFEF" : "#0D6EFD"
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Label {
+                            text: qsTr("Толщина (px):")
+                            font.pointSize: 9
+                            color: window.isDarkMode ? "#E0E0E0" : "#333333"
+                        }
+                        Slider {
+                            id: borderWidthSlider
+                            Layout.fillWidth: true
+                            from: 0
+                            to: 32
+                            stepSize: 1
+                            value: 4
+                            onValueChanged: previewCanvas.requestPaint()
+                        }
+                        SpinBox {
+                            from: 0
+                            to: 32
+                            value: borderWidthSlider.value
+                            onValueModified: {
+                                borderWidthSlider.value = value
+                                previewCanvas.requestPaint()
+                            }
+                        }
+                    }
+                    // Выбор цвета рамки + быстрая игровая палитра редкости
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        enabled: borderWidthSlider.value > 0
+                        Label {
+                            text: qsTr("Цвет:")
+                            font.pointSize: 9
+                            color: window.isDarkMode ? "#E0E0E0" : "#333333"
+                        }
+                        // Кнопка открытия палитры
+                        Rectangle {
+                            width: 28
+                            height: 24
+                            radius: 4
+                            color: root.selectedBorderColor
+                            border.color: window.isDarkMode ? "#FFFFFF" : "#333333"
+                            border.width: 1
+                            TapHandler {
+                                onTapped: borderColorDialog.open()
+                            }
+                        }
+                        // Быстрые пресеты (Золото, Серебро, Бронза, Редкий, Эпик, Черный)
+                        Repeater {
+                            model: ["#D4AF37", "#C0C0C0", "#CD7F32", "#2196F3", "#9C27B0", "#222222"]
+                            Rectangle {
+                                width: 20
+                                height: 20
+                                radius: 10
+                                color: modelData
+                                border.color: root.selectedBorderColor
+                                              == modelData ? "#FFFFFF" : "#555555"
+                                border.width: root.selectedBorderColor == modelData ? 2 : 1
+                                TapHandler {
+                                    onTapped: {
+                                        root.selectedBorderColor = modelData
+                                        previewCanvas.requestPaint()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    CheckBox {
+                        id: borderBevelCheck
+                        text: qsTr("Выпуклая рамка (3D-фаска / Bevel)")
+                        checked: true
+                        enabled: borderWidthSlider.value >= 2
+                        font.pointSize: 9
+                        onCheckedChanged: previewCanvas.requestPaint()
+                        contentItem: Text {
+                            text: parent.text
+                            font: parent.font
+                            color: parent.enabled ? (window.isDarkMode ? "#E0E0E0" : "#333333") : "#777777"
+                            leftPadding: parent.indicator.width + parent.spacing
+                            verticalAlignment: Text.AlignVCenter
+                        }
                     }
                     Item {
                         Layout.fillHeight: true
                     }
                 }
             }
-            // 3. КОЛОНКА: Живой предпросмотр скругления
+            // 3. КОЛОНКА: Живой предпросмотр
             Rectangle {
-                SplitView.preferredWidth: 240
+                SplitView.preferredWidth: 230
                 SplitView.minimumWidth: 160
                 color: window.isDarkMode ? "#181A1F" : "#ECEFF1"
                 border.color: window.isDarkMode ? "#282C34" : "#CFD8DC"
                 radius: 4
-                // Скрытый загрузчик картинки для Canvas
                 Image {
                     id: sourcePreviewImg
                     source: root.previewFileUrl
                     visible: false
                     cache: false
                     onStatusChanged: {
-                        if (status === Image.Ready) {
+                        if (status === Image.Ready)
                             previewCanvas.requestPaint()
-                        }
                     }
                 }
                 Canvas {
@@ -326,10 +417,22 @@ Item {
                     visible: sourcePreviewImg.status === Image.Ready
                     onWidthChanged: requestPaint()
                     onHeightChanged: requestPaint()
+                    function drawRoundedRectPath(ctx, x, y, w, h, r) {
+                        ctx.beginPath()
+                        ctx.moveTo(x + r, y)
+                        ctx.lineTo(x + w - r, y)
+                        ctx.quadraticCurveTo(x + w, y, x + w, y + r)
+                        ctx.lineTo(x + w, y + h - r)
+                        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
+                        ctx.lineTo(x + r, y + h)
+                        ctx.quadraticCurveTo(x, y + h, x, y + h - r)
+                        ctx.lineTo(x, y + r)
+                        ctx.quadraticCurveTo(x, y, x + r, y)
+                        ctx.closePath()
+                    }
                     onPaint: {
                         var ctx = getContext("2d")
                         ctx.clearRect(0, 0, width, height)
-                        // 1. Рисуем шахматный фон прозрачности
                         var cell = 10
                         for (var x = 0; x < width; x += cell) {
                             for (var y = 0; y < height; y += cell) {
@@ -342,7 +445,6 @@ Item {
                         if (sourcePreviewImg.status !== Image.Ready
                                 || sourcePreviewImg.implicitWidth <= 0)
                             return
-                        // 2. Вписываем картинку с сохранением пропорций
                         var imgW = sourcePreviewImg.implicitWidth
                         var imgH = sourcePreviewImg.implicitHeight
                         var scale = Math.min(width / imgW, height / imgH)
@@ -350,37 +452,52 @@ Item {
                         var drawH = imgH * scale
                         var drawX = (width - drawW) / 2
                         var drawY = (height - drawH) / 2
-                        // 3. Вычисляем радиус с учетом масштаба превью
                         var r = 0
                         if (radiusUnitCombo.currentIndex === 0) {
-                            // Пиксели (масштабируем пропорционально превью)
                             r = radiusSlider.value * scale
                         } else {
-                            // Проценты от меньшей стороны
                             var minSide = Math.min(drawW, drawH)
                             r = (minSide * radiusSlider.value) / 100.0
                         }
                         r = Math.min(r, drawW / 2, drawH / 2)
-                        // 4. Обрезаем по скругленному прямоугольнику и рисуем спрайт
+                        // 1. Клип и отрисовка самой иконки
                         ctx.save()
-                        ctx.beginPath()
-                        ctx.moveTo(drawX + r, drawY)
-                        ctx.lineTo(drawX + drawW - r, drawY)
-                        ctx.quadraticCurveTo(drawX + drawW, drawY,
-                                             drawX + drawW, drawY + r)
-                        ctx.lineTo(drawX + drawW, drawY + drawH - r)
-                        ctx.quadraticCurveTo(drawX + drawW, drawY + drawH,
-                                             drawX + drawW - r, drawY + drawH)
-                        ctx.lineTo(drawX + r, drawY + drawH)
-                        ctx.quadraticCurveTo(drawX, drawY + drawH, drawX,
-                                             drawY + drawH - r)
-                        ctx.lineTo(drawX, drawY + r)
-                        ctx.quadraticCurveTo(drawX, drawY, drawX + r, drawY)
-                        ctx.closePath()
+                        drawRoundedRectPath(ctx, drawX, drawY, drawW, drawH, r)
                         ctx.clip()
                         ctx.imageSmoothingEnabled = !pixelEdgesCheck.checked
                         ctx.drawImage(sourcePreviewImg, drawX, drawY,
                                       drawW, drawH)
+                        // 2. Отрисовка рамки в предпросмотре
+                        var bw = borderWidthSlider.value * scale
+                        if (bw > 0) {
+                            var halfPen = bw / 2.0
+                            var bx = drawX + halfPen
+                            var by = drawY + halfPen
+                            var bWidth = Math.max(0, drawW - bw)
+                            var bHeight = Math.max(0, drawH - bw)
+                            var br = Math.max(0, r - halfPen)
+                            drawRoundedRectPath(ctx, bx, by, bWidth,
+                                                bHeight, br)
+                            ctx.strokeStyle = root.selectedBorderColor.toString(
+                                        )
+                            ctx.lineWidth = bw
+                            ctx.stroke()
+                            // 3. Предпросмотр выпуклой фаски
+                            if (borderBevelCheck.checked
+                                    && borderWidthSlider.value >= 2) {
+                                var bevelW = Math.max(1.0, bw * 0.28)
+                                drawRoundedRectPath(ctx, bx + 0.5, by + 0.5,
+                                                    bWidth, bHeight, br)
+                                ctx.strokeStyle = "rgba(255, 255, 255, 0.45)"
+                                ctx.lineWidth = bevelW
+                                ctx.stroke()
+                                drawRoundedRectPath(ctx, bx - 0.5, by - 0.5,
+                                                    bWidth, bHeight, br)
+                                ctx.strokeStyle = "rgba(0, 0, 0, 0.5)"
+                                ctx.lineWidth = bevelW
+                                ctx.stroke()
+                            }
+                        }
                         ctx.restore()
                     }
                 }
@@ -398,7 +515,7 @@ Item {
         Button {
             id: applyBtn
             Layout.fillWidth: true
-            Layout.preferredHeight: 42
+            Layout.preferredHeight: 40
             text: qsTr("ПРИМЕНИТЬ КО ВСЕМ ВЫБРАННЫМ")
             font.bold: true
             font.pointSize: 11
@@ -407,7 +524,6 @@ Item {
                      && root.getCheckedFileNames().length > 0
                      && (imageProcessor.progress === 0
                          || imageProcessor.progress === 100)
-
             contentItem: Text {
                 text: applyBtn.text
                 font: applyBtn.font
@@ -428,7 +544,9 @@ Item {
                             root.editFolderPath, filesToProcess,
                             radiusSlider.value,
                             radiusUnitCombo.currentIndex === 1,
-                            pixelEdgesCheck.checked)
+                            pixelEdgesCheck.checked, borderWidthSlider.value,
+                            root.selectedBorderColor.toString(),
+                            borderBevelCheck.checked)
             }
         }
     }

@@ -9,6 +9,8 @@
 #include <QMetaObject>
 #include <QPainter>
 #include <QPainterPath>
+#include <QColor>
+#include <QPen>
 
 ImageProcessor::ImageProcessor(QObject *parent) : QObject(parent) {}
 
@@ -192,7 +194,8 @@ void ImageProcessor::processTask(int targetWidth, int targetHeight, bool useNear
     }, Qt::QueuedConnection);
 }
 
-void ImageProcessor::startPostProcessing(const QString &folderPath, const QStringList &fileNames, int radiusValue, bool isPercent, bool pixelArtEdges) {
+
+void ImageProcessor::startPostProcessing(const QString &folderPath, const QStringList &fileNames, int radiusValue, bool isPercent, bool pixelArtEdges, int borderWidth, const QString &borderColor, bool borderBevel) {
     if (folderPath.isEmpty() || fileNames.isEmpty()) return;
 
     m_progress = 1;
@@ -200,10 +203,10 @@ void ImageProcessor::startPostProcessing(const QString &folderPath, const QStrin
     m_statusMessage = tr("Запущена постобработка текстур...");
     emit statusMessageChanged();
 
-    QtConcurrent::run(&ImageProcessor::postProcessTask, this, folderPath, fileNames, radiusValue, isPercent, pixelArtEdges);
+    QtConcurrent::run(&ImageProcessor::postProcessTask, this, folderPath, fileNames, radiusValue, isPercent, pixelArtEdges, borderWidth, borderColor, borderBevel);
 }
 
-void ImageProcessor::postProcessTask(const QString &folderPath, const QStringList &fileNames, int radiusValue, bool isPercent, bool pixelArtEdges) {
+void ImageProcessor::postProcessTask(const QString &folderPath, const QStringList &fileNames, int radiusValue, bool isPercent, bool pixelArtEdges, int borderWidth, const QString &borderColor, bool borderBevel) {
     QDir dir(folderPath);
     QString timestamp = QDateTime::currentDateTime().toString("yyyyMMdd_hhmmss");
     QString backupDirName = QString("_backup_edit_%1").arg(timestamp);
@@ -222,7 +225,6 @@ void ImageProcessor::postProcessTask(const QString &folderPath, const QStringLis
 
         QImage srcImg;
         if (srcImg.load(backupFilePath)) {
-            // Переводим в формат с альфа-каналом
             QImage formattedSrc = srcImg.convertToFormat(QImage::Format_ARGB32_Premultiplied);
             QImage resultImg(formattedSrc.size(), QImage::Format_ARGB32_Premultiplied);
             resultImg.fill(Qt::transparent);
@@ -241,13 +243,46 @@ void ImageProcessor::postProcessTask(const QString &folderPath, const QStringLis
                 ry = pxRadius;
             }
 
-            QPainterPath path;
-            path.addRoundedRect(QRectF(0, 0, formattedSrc.width(), formattedSrc.height()), rx, ry);
-            painter.setClipPath(path);
+            QRectF imgRect(0, 0, formattedSrc.width(), formattedSrc.height());
+            QPainterPath clipPath;
+            clipPath.addRoundedRect(imgRect, rx, ry);
+
+            // 1. Обрезаем по форме скругления и рисуем исходную иконку
+            painter.setClipPath(clipPath);
             painter.drawImage(0, 0, formattedSrc);
+
+            // 2. Рисуем рамку (если толщина > 0)
+            if (borderWidth > 0) {
+                // Смещаем прямоугольник внутрь на половину толщины пера, чтобы рамка не обрезалась краем холста
+                qreal halfPen = borderWidth / 2.0;
+                QRectF borderRect = imgRect.adjusted(halfPen, halfPen, -halfPen, -halfPen);
+                qreal borderRx = qMax(0.0, rx - halfPen);
+                qreal borderRy = qMax(0.0, ry - halfPen);
+
+                QPen basePen(QColor(borderColor), borderWidth);
+                basePen.setJoinStyle(Qt::RoundJoin);
+                painter.setPen(basePen);
+                painter.setBrush(Qt::NoBrush);
+                painter.drawRoundedRect(borderRect, borderRx, borderRy);
+
+                // 3. Эффект выпуклости (3D Bevel: свет сверху-слева, тень снизу-справа)
+                if (borderBevel && borderWidth >= 2) {
+                    qreal bevelThickness = qMax(1.0, borderWidth * 0.28);
+
+                    // Внешний светлый блик (смещен чуть вверх и влево)
+                    QPen highlightPen(QColor(255, 255, 255, 115), bevelThickness);
+                    painter.setPen(highlightPen);
+                    painter.drawRoundedRect(borderRect.adjusted(0.5, 0.5, 0.5, 0.5), borderRx, borderRy);
+
+                    // Внутренняя/нижняя тень (смещена чуть вниз и вправо)
+                    QPen shadowPen(QColor(0, 0, 0, 125), bevelThickness);
+                    painter.setPen(shadowPen);
+                    painter.drawRoundedRect(borderRect.adjusted(-0.5, -0.5, -0.5, -0.5), borderRx, borderRy);
+                }
+            }
+
             painter.end();
 
-            // Если исходный файл не поддерживал прозрачность (JPG/BMP), сохраняем как PNG
             QString ext = QFileInfo(fileName).suffix().toLower();
             QString targetExt = (ext == "webp") ? "webp" : "png";
             QString saveFormat = targetExt.toUpper();

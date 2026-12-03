@@ -31,7 +31,7 @@ public:
     Q_INVOKABLE void toggleAssetSelection(int index, bool selected);
     Q_INVOKABLE void setAllAssetsChecked(bool checked);
     Q_INVOKABLE void startProcessing(int targetWidth, int targetHeight, bool useNearestNeighbor, const QString &targetFormat);
-
+    Q_INVOKABLE void startPostProcessing(const QString &folderPath, const QStringList &fileNames, int radiusValue, bool isPercent, bool pixelArtEdges);
 
     QString renameMask() const { return m_renameMask; }
     void setRenameMask(const QString &mask) {
@@ -67,7 +67,7 @@ private:
     QString m_renameMask = "";
     void processTask(int targetWidth, int targetHeight, bool useNearestNeighbor, const QString &targetFormat, const QString &renameMask, int startIndex);
     int m_startIndex = 0;
-
+    void postProcessTask(const QString &folderPath, const QStringList &fileNames, int radiusValue, bool isPercent, bool pixelArtEdges);
 };
 
 #endif // PROCESSOR_H

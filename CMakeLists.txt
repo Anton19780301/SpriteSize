@@ -56,6 +56,7 @@ qt_add_qml_module(spritesize
         qml/TabSettings.qml
         qml/TabAbout.qml
         qml/AssetList.qml
+        qml/TabEdit.qml
 )
 
 target_link_libraries(spritesize PRIVATE

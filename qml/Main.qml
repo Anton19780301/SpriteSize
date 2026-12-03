@@ -56,10 +56,13 @@ ApplicationWindow {
             text: qsTr("2. Сжатие")
         }
         DarkTabButton {
-            text: qsTr("3. Настройки")
+            text: qsTr("3. Правка")
         }
         DarkTabButton {
-            text: qsTr("4. О программе")
+            text: qsTr("4. Настройки")
+        }
+        DarkTabButton {
+            text: qsTr("5. О программе")
         }
     }
 
@@ -73,6 +76,9 @@ ApplicationWindow {
         }
         TabProcess {
             id: tabProcess
+        }
+        TabEdit {
+            id: tabEdit
         }
         TabSettings {
             id: tabSettings

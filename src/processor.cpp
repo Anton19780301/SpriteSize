@@ -7,6 +7,8 @@
 #include <QtConcurrent>
 #include <QDateTime>
 #include <QMetaObject>
+#include <QPainter>
+#include <QPainterPath>
 
 ImageProcessor::ImageProcessor(QObject *parent) : QObject(parent) {}
 
@@ -184,5 +186,94 @@ void ImageProcessor::processTask(int targetWidth, int targetHeight, bool useNear
 
         m_assetModel.clear();
         emit assetModelChanged();
+    }, Qt::QueuedConnection);
+}
+
+void ImageProcessor::startPostProcessing(const QString &folderPath, const QStringList &fileNames, int radiusValue, bool isPercent, bool pixelArtEdges) {
+    if (folderPath.isEmpty() || fileNames.isEmpty()) return;
+
+    m_progress = 1;
+    emit progressChanged();
+    m_statusMessage = tr("Запущена постобработка текстур...");
+    emit statusMessageChanged();
+
+    QtConcurrent::run(&ImageProcessor::postProcessTask, this, folderPath, fileNames, radiusValue, isPercent, pixelArtEdges);
+}
+
+void ImageProcessor::postProcessTask(const QString &folderPath, const QStringList &fileNames, int radiusValue, bool isPercent, bool pixelArtEdges) {
+    QDir dir(folderPath);
+    QString timestamp = QDateTime::currentDateTime().toString("yyyyMMdd_hhmmss");
+    QString backupDirName = QString("_backup_edit_%1").arg(timestamp);
+
+    if (!dir.exists(backupDirName)) dir.mkdir(backupDirName);
+    QDir backupDir(dir.filePath(backupDirName));
+
+    int processedCount = 0;
+
+    for (int i = 0; i < fileNames.size(); ++i) {
+        QString fileName = fileNames.at(i);
+        QString origFilePath = dir.filePath(fileName);
+        QString backupFilePath = backupDir.filePath(fileName);
+
+        QFile::copy(origFilePath, backupFilePath);
+
+        QImage srcImg;
+        if (srcImg.load(backupFilePath)) {
+            // Переводим в формат с альфа-каналом
+            QImage formattedSrc = srcImg.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+            QImage resultImg(formattedSrc.size(), QImage::Format_ARGB32_Premultiplied);
+            resultImg.fill(Qt::transparent);
+
+            QPainter painter(&resultImg);
+            painter.setRenderHint(QPainter::Antialiasing, !pixelArtEdges);
+            painter.setRenderHint(QPainter::SmoothPixmapTransform, !pixelArtEdges);
+
+            qreal rx = radiusValue;
+            qreal ry = radiusValue;
+
+            if (isPercent) {
+                int minSide = qMin(formattedSrc.width(), formattedSrc.height());
+                qreal pxRadius = (minSide * radiusValue) / 100.0;
+                rx = pxRadius;
+                ry = pxRadius;
+            }
+
+            QPainterPath path;
+            path.addRoundedRect(QRectF(0, 0, formattedSrc.width(), formattedSrc.height()), rx, ry);
+            painter.setClipPath(path);
+            painter.drawImage(0, 0, formattedSrc);
+            painter.end();
+
+            // Если исходный файл не поддерживал прозрачность (JPG/BMP), сохраняем как PNG
+            QString ext = QFileInfo(fileName).suffix().toLower();
+            QString targetExt = (ext == "webp") ? "webp" : "png";
+            QString saveFormat = targetExt.toUpper();
+
+            QString newFileName = QFileInfo(fileName).baseName() + "." + targetExt;
+            QString finalFilePath = dir.filePath(newFileName);
+
+            if (resultImg.save(finalFilePath, saveFormat.toLatin1().constData(), 95)) {
+                processedCount++;
+                if (origFilePath != finalFilePath) {
+                    QFile::remove(origFilePath);
+                }
+            }
+        }
+
+        int currentProgress = static_cast<int>(((i + 1) * 100) / fileNames.size());
+        QMetaObject::invokeMethod(this, [this, currentProgress]() {
+            m_progress = currentProgress;
+            emit progressChanged();
+        }, Qt::QueuedConnection);
+
+        QThread::msleep(20);
+    }
+
+    QMetaObject::invokeMethod(this, [this, processedCount]() {
+        m_progress = 100;
+        emit progressChanged();
+        m_statusMessage = tr("Постобработка завершена! Изменено файлов: %1").arg(processedCount);
+        emit statusMessageChanged();
+        emit processingFinished(processedCount, tr("Постобработка успешно завершена!"));
     }, Qt::QueuedConnection);
 }

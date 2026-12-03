@@ -8,6 +8,12 @@ Item {
     // Храним URL выбранной картинки для предпросмотра
     property string previewUrl: ""
 
+    onVisibleChanged: {
+        if (!visible) {
+            previewUrl = ""
+        }
+    }
+
     SplitView {
         anchors.fill: parent
         orientation: Qt.Horizontal
@@ -21,7 +27,8 @@ Item {
             ListView {
                 id: listView
                 // Безопасная проверка существования объекта С++ модели
-                model: (typeof imageProcessor !== "undefined" && imageProcessor !== null) ? imageProcessor.assetModel : null
+                model: (typeof imageProcessor !== "undefined"
+                        && imageProcessor !== null) ? imageProcessor.assetModel : null
                 spacing: 2
 
                 delegate: Rectangle {
@@ -45,8 +52,10 @@ Item {
                             Layout.alignment: Qt.AlignVCenter
 
                             onCheckedChanged: {
-                                if (typeof imageProcessor !== "undefined" && imageProcessor !== null) {
-                                    imageProcessor.toggleAssetSelection(index, checked)
+                                if (typeof imageProcessor !== "undefined"
+                                        && imageProcessor !== null) {
+                                    imageProcessor.toggleAssetSelection(index,
+                                                                        checked)
                                 }
                             }
                             onClicked: root.previewUrl = modelData.fileUrl
@@ -85,12 +94,13 @@ Item {
                 opacity: 0.05
                 visible: previewImage.status === Image.Ready
                 onPaint: {
-                    var ctx = getContext("2d");
-                    ctx.fillStyle = "#000000";
+                    var ctx = getContext("2d")
+                    ctx.fillStyle = "#000000"
                     for (var x = 0; x < width; x += 12) {
                         for (var y = 0; y < height; y += 12) {
-                            if ((Math.floor(x / 12) + Math.floor(y / 12)) % 2 === 0) {
-                                ctx.fillRect(x, y, 12, 12);
+                            if ((Math.floor(x / 12) + Math.floor(
+                                     y / 12)) % 2 === 0) {
+                                ctx.fillRect(x, y, 12, 12)
                             }
                         }
                     }

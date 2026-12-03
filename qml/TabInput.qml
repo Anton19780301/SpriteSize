@@ -54,6 +54,7 @@ Item {
             TextField {
                 id: pathTextField
                 Layout.fillWidth: true
+                text: (typeof imageProcessor !== "undefined" && imageProcessor !== null) ? imageProcessor.inputPath : ""
                 placeholderText: qsTr("Путь к папке проекта или текстурам...")
                 readOnly: true
                 selectByMouse: true

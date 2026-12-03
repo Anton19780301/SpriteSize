@@ -6,6 +6,7 @@
 #include <QUrl>
 #include <QtConcurrent>
 #include <QDateTime>
+#include <QMetaObject>
 
 ImageProcessor::ImageProcessor(QObject *parent) : QObject(parent) {}
 
@@ -37,14 +38,13 @@ void ImageProcessor::scanDirectory() {
     } else {
         m_statusMessage = tr("Успешно открыто. Обнаружено текстур: %1").arg(files.size());
     }
-    emit statusMessageChanged(); // Оповещаем QML статус-бар
+    emit statusMessageChanged();
 
     for (const QFileInfo &fileInfo : files) {
         QVariantMap asset;
         asset["fileName"] = fileInfo.fileName();
-        // Превращаем локальный путь в URL-формат (file:///...) для элемента Image в QML
         asset["fileUrl"] = QUrl::fromLocalFile(fileInfo.filePath()).toString();
-        asset["checked"] = true; // По умолчанию все галочки проставлены
+        asset["checked"] = true;
 
         m_assetModel.append(asset);
     }
@@ -85,12 +85,15 @@ void ImageProcessor::startProcessing(int targetWidth, int targetHeight, bool use
     m_statusMessage = tr("Запущено пакетное сжатие ассетов...");
     emit statusMessageChanged();
 
-    // Передаем m_startIndex шестым параметром в поток
     QtConcurrent::run(&ImageProcessor::processTask, this, targetWidth, targetHeight, useNearestNeighbor, targetFormat, m_renameMask, m_startIndex);
 }
 
 void ImageProcessor::processTask(int targetWidth, int targetHeight, bool useNearestNeighbor, const QString &targetFormat, const QString &renameMask, int startIndex) {
-    QDir dir(m_inputPath);
+    // Делаем локальные копии данных для безопасной работы в фоновом потоке
+    const QString currentInputPath = m_inputPath;
+    const QVariantList assetsCopy = m_assetModel;
+
+    QDir dir(currentInputPath);
     QString timestamp = QDateTime::currentDateTime().toString("yyyyMMdd_hhmmss");
     QString backupDirName = QString("_backup_%1").arg(timestamp);
 
@@ -98,11 +101,11 @@ void ImageProcessor::processTask(int targetWidth, int targetHeight, bool useNear
     QDir backupDir(dir.filePath(backupDirName));
 
     int processedCount = 0;
-    int fileIndex = startIndex; // ИСПРАВЛЕНО: Теперь счетчик инициализируется кастомным индексом из QML!
+    int fileIndex = startIndex;
     Qt::TransformationMode mode = useNearestNeighbor ? Qt::FastTransformation : Qt::SmoothTransformation;
 
-    for (int i = 0; i < m_assetModel.size(); ++i) {
-        QVariantMap asset = m_assetModel.at(i).toMap();
+    for (int i = 0; i < assetsCopy.size(); ++i) {
+        QVariantMap asset = assetsCopy.at(i).toMap();
         if (!asset["checked"].toBool()) continue;
 
         QString fileName = asset["fileName"].toString();
@@ -158,16 +161,28 @@ void ImageProcessor::processTask(int targetWidth, int targetHeight, bool useNear
             }
         }
 
-        m_progress = static_cast<int>(((i + 1) * 100) / m_assetModel.size());
-        emit progressChanged();
+        int currentProgress = static_cast<int>(((i + 1) * 100) / assetsCopy.size());
+        QMetaObject::invokeMethod(this, [this, currentProgress]() {
+            m_progress = currentProgress;
+            emit progressChanged();
+        }, Qt::QueuedConnection);
+
         QThread::msleep(30);
     }
 
-    m_progress = 100;
-    emit progressChanged();
-    m_statusMessage = tr("Сжатие и конвертация завершены! Обработано: %1").arg(processedCount);
-    emit statusMessageChanged();
-    emit processingFinished(processedCount, tr("Обработка успешно завершена!"));
-    scanDirectory();
-}
+    // Безопасно обновляем UI и очищаем модель в главном потоке
+    QMetaObject::invokeMethod(this, [this, processedCount]() {
+        m_progress = 100;
+        emit progressChanged();
 
+        m_statusMessage = tr("Готово! Обработано файлов: %1. Можно выбрать новую папку.").arg(processedCount);
+        emit statusMessageChanged();
+        emit processingFinished(processedCount, tr("Обработка успешно завершена!"));
+
+        m_inputPath.clear();
+        emit inputPathChanged();
+
+        m_assetModel.clear();
+        emit assetModelChanged();
+    }, Qt::QueuedConnection);
+}

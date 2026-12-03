@@ -495,33 +495,77 @@ Item {
                                 ctx.lineWidth = bw
                                 ctx.stroke()
                             } else if (borderStyleCombo.currentIndex === 1) {
-                                // 1: Выпуклая (3D градиент)
-                                var grad = ctx.createLinearGradient(
+                                // 1: Выпуклая 3D-фаска (пропорциональная толщине bw)
+                                var rCol = Math.min(255, Math.round(
+                                                        baseCol.r * 255) + 85)
+                                var gCol = Math.min(255, Math.round(
+                                                        baseCol.g * 255) + 85)
+                                var bCol = Math.min(255, Math.round(
+                                                        baseCol.b * 255) + 85)
+                                var lightHex = Qt.rgba(rCol / 255.0,
+                                                       gCol / 255.0,
+                                                       bCol / 255.0,
+                                                       1.0).toString()
+                                var darkHex = Qt.darker(baseCol,
+                                                        1.85).toString()
+
+                                // 1. Основное тело рамки
+                                var bodyGrad = ctx.createLinearGradient(
                                             drawX, drawY, drawX + drawW,
                                             drawY + drawH)
-                                grad.addColorStop(0.0,
-                                                  Qt.lighter(baseCol,
-                                                             1.45).toString())
-                                grad.addColorStop(0.5, baseCol.toString())
-                                grad.addColorStop(1.0,
-                                                  Qt.darker(baseCol,
-                                                            1.6).toString())
+                                bodyGrad.addColorStop(0.0, lightHex)
+                                bodyGrad.addColorStop(0.5, baseCol.toString())
+                                bodyGrad.addColorStop(1.0, darkHex)
 
                                 drawRoundedRectPath(ctx, bx, by, bWidth,
                                                     bHeight, br)
-                                ctx.strokeStyle = grad
+                                ctx.strokeStyle = bodyGrad
                                 ctx.lineWidth = bw
                                 ctx.stroke()
 
-                                var innerInset = Math.max(1.0, bw - 1.0)
+                                // 2. Внешний скос (25% от толщины рамки)
+                                var bevelW = Math.max(1.5, bw * 0.25)
+                                var outerOff = bevelW / 2.0
+                                var outerGrad = ctx.createLinearGradient(
+                                            drawX, drawY, drawX + drawW,
+                                            drawY + drawH)
+                                outerGrad.addColorStop(
+                                            0.0, "rgba(255, 255, 255, 0.65)")
+                                outerGrad.addColorStop(
+                                            0.5, "rgba(255, 255, 255, 0.0)")
+                                outerGrad.addColorStop(1.0,
+                                                       "rgba(0, 0, 0, 0.68)")
+
                                 drawRoundedRectPath(
-                                            ctx, drawX + innerInset, drawY + innerInset, Math.max(
-                                                0, drawW - innerInset * 2),
+                                            ctx, drawX + outerOff, drawY + outerOff, Math.max(
+                                                0, drawW - outerOff * 2),
                                             Math.max(0,
-                                                     drawH - innerInset * 2), Math.max(
-                                                0, r - innerInset))
-                                ctx.strokeStyle = "rgba(0, 0, 0, 0.35)"
-                                ctx.lineWidth = 1.5
+                                                     drawH - outerOff * 2), Math.max(
+                                                0, r - outerOff))
+                                ctx.strokeStyle = outerGrad
+                                ctx.lineWidth = bevelW
+                                ctx.stroke()
+
+                                // 3. Внутренний скос (зеркальный)
+                                var innerOff = Math.max(1.5, bw - bevelW / 2.0)
+                                var innerGrad = ctx.createLinearGradient(
+                                            drawX, drawY, drawX + drawW,
+                                            drawY + drawH)
+                                innerGrad.addColorStop(0.0,
+                                                       "rgba(0, 0, 0, 0.65)")
+                                innerGrad.addColorStop(0.5,
+                                                       "rgba(0, 0, 0, 0.0)")
+                                innerGrad.addColorStop(
+                                            1.0, "rgba(255, 255, 255, 0.55)")
+
+                                drawRoundedRectPath(
+                                            ctx, drawX + innerOff, drawY + innerOff, Math.max(
+                                                0, drawW - innerOff * 2),
+                                            Math.max(0,
+                                                     drawH - innerOff * 2), Math.max(
+                                                0, r - innerOff))
+                                ctx.strokeStyle = innerGrad
+                                ctx.lineWidth = bevelW
                                 ctx.stroke()
                             } else if (borderStyleCombo.currentIndex === 2) {
                                 // 2: Двойная с бороздой

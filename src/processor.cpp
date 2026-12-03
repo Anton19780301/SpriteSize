@@ -268,24 +268,57 @@ void ImageProcessor::postProcessTask(const QString &folderPath, const QStringLis
                     painter.drawRoundedRect(borderRect, borderRx, borderRy);
                 }
                 else if (borderStyle == 1) {
-                    // СТИЛЬ 1: Настоящая выпуклая 3D-фаска (диагональный градиент света и тени)
-                    QLinearGradient grad(0, 0, formattedSrc.width(), formattedSrc.height());
-                    grad.setColorAt(0.0, baseColor.lighter(150));
-                    grad.setColorAt(0.5, baseColor);
-                    grad.setColorAt(1.0, baseColor.darker(165));
+                    // СТИЛЬ 1: Настоящая выпуклая 3D-фаска (пропорциональная толщине borderWidth)
+                    // Смешиваем с белым для гарантированного блика даже на ярких цветах
+                    QColor lightCol(qMin(255, baseColor.red() + 85),
+                                    qMin(255, baseColor.green() + 85),
+                                    qMin(255, baseColor.blue() + 85),
+                                    baseColor.alpha());
+                    QColor darkCol = baseColor.darker(190);
 
-                    QPen gradPen(QBrush(grad), borderWidth);
-                    gradPen.setJoinStyle(Qt::RoundJoin);
-                    painter.setPen(gradPen);
+                    // 1. Основное тело рамки с диагональным градиентом
+                    QLinearGradient bodyGrad(0, 0, formattedSrc.width(), formattedSrc.height());
+                    bodyGrad.setColorAt(0.0, lightCol);
+                    bodyGrad.setColorAt(0.5, baseColor);
+                    bodyGrad.setColorAt(1.0, darkCol);
+
+                    QPen bodyPen(QBrush(bodyGrad), borderWidth);
+                    bodyPen.setJoinStyle(Qt::RoundJoin);
+                    painter.setPen(bodyPen);
                     painter.drawRoundedRect(borderRect, borderRx, borderRy);
 
-                    // Тонкий внутренний кант для глубины
-                    qreal innerInset = qMax(1.0, borderWidth - 1.0);
-                    QPen innerShadow(QColor(0, 0, 0, 90), 1.5);
-                    painter.setPen(innerShadow);
-                    painter.drawRoundedRect(imgRect.adjusted(innerInset, innerInset, -innerInset, -innerInset),
-                                            qMax(0.0, rx - innerInset), qMax(0.0, ry - innerInset));
+                    // 2. Внешний скос (фаска) — пропорционально толщине рамки (25% от ширины)
+                    qreal bevelW = qMax(1.5, borderWidth * 0.25);
+                    qreal outerOffset = bevelW / 2.0;
+                    QRectF outerBevelRect = imgRect.adjusted(outerOffset, outerOffset, -outerOffset, -outerOffset);
+                    qreal outerBevelR = qMax(0.0, rx - outerOffset);
+
+                    QLinearGradient outerGrad(0, 0, formattedSrc.width(), formattedSrc.height());
+                    outerGrad.setColorAt(0.0, QColor(255, 255, 255, 165)); // Свет сверху-слева
+                    outerGrad.setColorAt(0.5, QColor(255, 255, 255, 0));
+                    outerGrad.setColorAt(1.0, QColor(0, 0, 0, 175));       // Тень снизу-справа
+
+                    QPen outerPen(QBrush(outerGrad), bevelW);
+                    outerPen.setJoinStyle(Qt::RoundJoin);
+                    painter.setPen(outerPen);
+                    painter.drawRoundedRect(outerBevelRect, outerBevelR, outerBevelR);
+
+                    // 3. Внутренний скос (зеркальный градиент для эффекта утопленной иконки)
+                    qreal innerOffset = qMax(1.5, borderWidth - bevelW / 2.0);
+                    QRectF innerBevelRect = imgRect.adjusted(innerOffset, innerOffset, -innerOffset, -innerOffset);
+                    qreal innerBevelR = qMax(0.0, rx - innerOffset);
+
+                    QLinearGradient innerGrad(0, 0, formattedSrc.width(), formattedSrc.height());
+                    innerGrad.setColorAt(0.0, QColor(0, 0, 0, 165));       // Тень под верхним бортиком
+                    innerGrad.setColorAt(0.5, QColor(0, 0, 0, 0));
+                    innerGrad.setColorAt(1.0, QColor(255, 255, 255, 145)); // Блик на нижнем внутреннем скосе
+
+                    QPen innerPen(QBrush(innerGrad), bevelW);
+                    innerPen.setJoinStyle(Qt::RoundJoin);
+                    painter.setPen(innerPen);
+                    painter.drawRoundedRect(innerBevelRect, innerBevelR, innerBevelR);
                 }
+
                 else if (borderStyle == 2) {
                     // СТИЛЬ 2: Двойная рамка с бороздой
                     QPen basePen(baseColor, borderWidth);

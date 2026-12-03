@@ -14,6 +14,7 @@ class ImageProcessor : public QObject
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
     Q_PROPERTY(QString renameMask READ renameMask WRITE setRenameMask NOTIFY renameMaskChanged)
     Q_PROPERTY(int startIndex READ startIndex WRITE setStartIndex NOTIFY startIndexChanged)
+    Q_PROPERTY(QString lastProcessedPath READ lastProcessedPath NOTIFY lastProcessedPathChanged)
 
 
 public:
@@ -26,6 +27,8 @@ public:
     QVariantList assetModel() const { return m_assetModel; }
     QString statusMessage() const { return m_statusMessage; }
     void setStatusMessage(const QString &message);
+    QString lastProcessedPath() const { return m_lastProcessedPath; }
+
 
     Q_INVOKABLE void scanDirectory();
     Q_INVOKABLE void toggleAssetSelection(int index, bool selected);
@@ -57,6 +60,7 @@ signals:
     void processingFinished(int totalProcessed, const QString &message);
     void renameMaskChanged();
     void startIndexChanged();
+    void lastProcessedPathChanged();
 
 private:
     //QString m_m_inputPath;
@@ -68,6 +72,8 @@ private:
     void processTask(int targetWidth, int targetHeight, bool useNearestNeighbor, const QString &targetFormat, const QString &renameMask, int startIndex);
     int m_startIndex = 0;
     void postProcessTask(const QString &folderPath, const QStringList &fileNames, int radiusValue, bool isPercent, bool pixelArtEdges);
+    QString m_lastProcessedPath;
+
 };
 
 #endif // PROCESSOR_H

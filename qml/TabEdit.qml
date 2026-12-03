@@ -64,9 +64,18 @@ Item {
 
     Connections {
         target: imageProcessor
+        enabled: typeof imageProcessor !== "undefined"
+                 && imageProcessor !== null
+
+        function onLastProcessedPathChanged() {
+            if (imageProcessor.lastProcessedPath !== "") {
+                root.previewFileUrl = ""
+                root.editFolderPath = imageProcessor.lastProcessedPath
+            }
+        }
+
         function onProcessingFinished(totalProcessed, message) {
             applyBtn.text = qsTr("ПРИМЕНИТЬ КО ВСЕМ ВЫБРАННЫМ")
-            // Принудительно обновляем превью после перезаписи файла на диске
             let tmp = root.previewFileUrl
             root.previewFileUrl = ""
             root.previewFileUrl = tmp
@@ -95,6 +104,19 @@ Item {
                     border.color: root.editFolderPath
                                   !== "" ? "#4CAF50" : (window.isDarkMode ? "#3F444A" : "#CCCCCC")
                     radius: 4
+                }
+            }
+
+            Button {
+                text: qsTr("Текущая папка")
+                enabled: (typeof imageProcessor !== "undefined"
+                          && imageProcessor !== null)
+                         && (imageProcessor.inputPath !== ""
+                             || imageProcessor.lastProcessedPath !== "")
+                onClicked: {
+                    root.previewFileUrl = ""
+                    root.editFolderPath = imageProcessor.inputPath
+                            !== "" ? imageProcessor.inputPath : imageProcessor.lastProcessedPath
                 }
             }
 

@@ -173,13 +173,16 @@ void ImageProcessor::processTask(int targetWidth, int targetHeight, bool useNear
     }
 
     // Безопасно обновляем UI и очищаем модель в главном потоке
-    QMetaObject::invokeMethod(this, [this, processedCount]() {
+    QMetaObject::invokeMethod(this, [this, processedCount, currentInputPath]() {
         m_progress = 100;
         emit progressChanged();
 
         m_statusMessage = tr("Готово! Обработано файлов: %1. Можно выбрать новую папку.").arg(processedCount);
         emit statusMessageChanged();
         emit processingFinished(processedCount, tr("Обработка успешно завершена!"));
+
+        m_lastProcessedPath = currentInputPath;
+        emit lastProcessedPathChanged();
 
         m_inputPath.clear();
         emit inputPathChanged();

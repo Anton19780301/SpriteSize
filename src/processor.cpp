@@ -194,8 +194,7 @@ void ImageProcessor::processTask(int targetWidth, int targetHeight, bool useNear
     }, Qt::QueuedConnection);
 }
 
-
-void ImageProcessor::startPostProcessing(const QString &folderPath, const QStringList &fileNames, int radiusValue, bool isPercent, bool pixelArtEdges, int borderWidth, const QString &borderColor, bool borderBevel) {
+void ImageProcessor::startPostProcessing(const QString &folderPath, const QStringList &fileNames, int radiusValue, bool isPercent, bool pixelArtEdges, int borderWidth, const QString &borderColor, int borderStyle) {
     if (folderPath.isEmpty() || fileNames.isEmpty()) return;
 
     m_progress = 1;
@@ -203,10 +202,12 @@ void ImageProcessor::startPostProcessing(const QString &folderPath, const QStrin
     m_statusMessage = tr("Запущена постобработка текстур...");
     emit statusMessageChanged();
 
-    QtConcurrent::run(&ImageProcessor::postProcessTask, this, folderPath, fileNames, radiusValue, isPercent, pixelArtEdges, borderWidth, borderColor, borderBevel);
+    QtConcurrent::run([=]() {
+        postProcessTask(folderPath, fileNames, radiusValue, isPercent, pixelArtEdges, borderWidth, borderColor, borderStyle);
+    });
 }
 
-void ImageProcessor::postProcessTask(const QString &folderPath, const QStringList &fileNames, int radiusValue, bool isPercent, bool pixelArtEdges, int borderWidth, const QString &borderColor, bool borderBevel) {
+void ImageProcessor::postProcessTask(const QString &folderPath, const QStringList &fileNames, int radiusValue, bool isPercent, bool pixelArtEdges, int borderWidth, const QString &borderColor, int borderStyle) {
     QDir dir(folderPath);
     QString timestamp = QDateTime::currentDateTime().toString("yyyyMMdd_hhmmss");
     QString backupDirName = QString("_backup_edit_%1").arg(timestamp);
@@ -247,37 +248,65 @@ void ImageProcessor::postProcessTask(const QString &folderPath, const QStringLis
             QPainterPath clipPath;
             clipPath.addRoundedRect(imgRect, rx, ry);
 
-            // 1. Обрезаем по форме скругления и рисуем исходную иконку
+            // 1. Обрезаем и рисуем иконку
             painter.setClipPath(clipPath);
             painter.drawImage(0, 0, formattedSrc);
 
-            // 2. Рисуем рамку (если толщина > 0)
+            // 2. Рисуем выбранный узор рамки
             if (borderWidth > 0) {
-                // Смещаем прямоугольник внутрь на половину толщины пера, чтобы рамка не обрезалась краем холста
+                QColor baseColor(borderColor);
                 qreal halfPen = borderWidth / 2.0;
                 QRectF borderRect = imgRect.adjusted(halfPen, halfPen, -halfPen, -halfPen);
                 qreal borderRx = qMax(0.0, rx - halfPen);
                 qreal borderRy = qMax(0.0, ry - halfPen);
 
-                QPen basePen(QColor(borderColor), borderWidth);
-                basePen.setJoinStyle(Qt::RoundJoin);
-                painter.setPen(basePen);
-                painter.setBrush(Qt::NoBrush);
-                painter.drawRoundedRect(borderRect, borderRx, borderRy);
+                if (borderStyle == 0) {
+                    // СТИЛЬ 0: Плоская однотонная
+                    QPen pen(baseColor, borderWidth);
+                    pen.setJoinStyle(Qt::RoundJoin);
+                    painter.setPen(pen);
+                    painter.drawRoundedRect(borderRect, borderRx, borderRy);
+                }
+                else if (borderStyle == 1) {
+                    // СТИЛЬ 1: Настоящая выпуклая 3D-фаска (диагональный градиент света и тени)
+                    QLinearGradient grad(0, 0, formattedSrc.width(), formattedSrc.height());
+                    grad.setColorAt(0.0, baseColor.lighter(150));
+                    grad.setColorAt(0.5, baseColor);
+                    grad.setColorAt(1.0, baseColor.darker(165));
 
-                // 3. Эффект выпуклости (3D Bevel: свет сверху-слева, тень снизу-справа)
-                if (borderBevel && borderWidth >= 2) {
-                    qreal bevelThickness = qMax(1.0, borderWidth * 0.28);
+                    QPen gradPen(QBrush(grad), borderWidth);
+                    gradPen.setJoinStyle(Qt::RoundJoin);
+                    painter.setPen(gradPen);
+                    painter.drawRoundedRect(borderRect, borderRx, borderRy);
 
-                    // Внешний светлый блик (смещен чуть вверх и влево)
-                    QPen highlightPen(QColor(255, 255, 255, 115), bevelThickness);
+                    // Тонкий внутренний кант для глубины
+                    qreal innerInset = qMax(1.0, borderWidth - 1.0);
+                    QPen innerShadow(QColor(0, 0, 0, 90), 1.5);
+                    painter.setPen(innerShadow);
+                    painter.drawRoundedRect(imgRect.adjusted(innerInset, innerInset, -innerInset, -innerInset),
+                                            qMax(0.0, rx - innerInset), qMax(0.0, ry - innerInset));
+                }
+                else if (borderStyle == 2) {
+                    // СТИЛЬ 2: Двойная рамка с бороздой
+                    QPen basePen(baseColor, borderWidth);
+                    basePen.setJoinStyle(Qt::RoundJoin);
+                    painter.setPen(basePen);
+                    painter.drawRoundedRect(borderRect, borderRx, borderRy);
+
+                    qreal grooveW = qMax(1.5, borderWidth * 0.3);
+                    QPen groovePen(QColor(0, 0, 0, 140), grooveW);
+                    painter.setPen(groovePen);
+                    painter.drawRoundedRect(borderRect, borderRx, borderRy);
+
+                    QPen highlightPen(QColor(255, 255, 255, 90), qMax(1.0, grooveW * 0.5));
                     painter.setPen(highlightPen);
-                    painter.drawRoundedRect(borderRect.adjusted(0.5, 0.5, 0.5, 0.5), borderRx, borderRy);
-
-                    // Внутренняя/нижняя тень (смещена чуть вниз и вправо)
-                    QPen shadowPen(QColor(0, 0, 0, 125), bevelThickness);
-                    painter.setPen(shadowPen);
-                    painter.drawRoundedRect(borderRect.adjusted(-0.5, -0.5, -0.5, -0.5), borderRx, borderRy);
+                    painter.drawRoundedRect(borderRect.adjusted(0.8, 0.8, -0.8, -0.8), borderRx, borderRy);
+                }
+                else if (borderStyle == 3) {
+                    // СТИЛЬ 3: Пунктир / Штрихи
+                    QPen dashPen(baseColor, borderWidth, Qt::DashLine, Qt::FlatCap, Qt::RoundJoin);
+                    painter.setPen(dashPen);
+                    painter.drawRoundedRect(borderRect, borderRx, borderRy);
                 }
             }
 

@@ -41,7 +41,7 @@ public:
                                          bool pixelArtEdges,
                                          int borderWidth,
                                          const QString &borderColor,
-                                         bool borderBevel);
+                                         int borderStyle);
 
     QString renameMask() const { return m_renameMask; }
     void setRenameMask(const QString &mask) {
@@ -86,7 +86,7 @@ private:
                          bool pixelArtEdges,
                          int borderWidth,
                          const QString &borderColor,
-                         bool borderBevel);
+                         int borderStyle);
 };
 
 #endif // PROCESSOR_H

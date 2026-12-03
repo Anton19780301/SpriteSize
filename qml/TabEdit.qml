@@ -373,19 +373,25 @@ Item {
                             }
                         }
                     }
-                    CheckBox {
-                        id: borderBevelCheck
-                        text: qsTr("Выпуклая рамка (3D-фаска / Bevel)")
-                        checked: true
-                        enabled: borderWidthSlider.value >= 2
-                        font.pointSize: 9
-                        onCheckedChanged: previewCanvas.requestPaint()
-                        contentItem: Text {
-                            text: parent.text
-                            font: parent.font
-                            color: parent.enabled ? (window.isDarkMode ? "#E0E0E0" : "#333333") : "#777777"
-                            leftPadding: parent.indicator.width + parent.spacing
-                            verticalAlignment: Text.AlignVCenter
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        enabled: borderWidthSlider.value > 0
+
+                        Label {
+                            text: qsTr("Узор рамки:")
+                            font.pointSize: 9
+                            color: window.isDarkMode ? "#E0E0E0" : "#333333"
+                        }
+
+                        ComboBox {
+                            id: borderStyleCombo
+                            Layout.fillWidth: true
+                            model: [qsTr("Плоская"), qsTr(
+                                    "Выпуклая (3D градиент)"), qsTr(
+                                    "Двойная с бороздой"), qsTr("Пунктирная")]
+                            currentIndex: 1
+                            onCurrentIndexChanged: previewCanvas.requestPaint()
                         }
                     }
                     Item {
@@ -476,27 +482,79 @@ Item {
                             var bWidth = Math.max(0, drawW - bw)
                             var bHeight = Math.max(0, drawH - bw)
                             var br = Math.max(0, r - halfPen)
-                            drawRoundedRectPath(ctx, bx, by, bWidth,
-                                                bHeight, br)
-                            ctx.strokeStyle = root.selectedBorderColor.toString(
-                                        )
-                            ctx.lineWidth = bw
-                            ctx.stroke()
-                            // 3. Предпросмотр выпуклой фаски
-                            if (borderBevelCheck.checked
-                                    && borderWidthSlider.value >= 2) {
-                                var bevelW = Math.max(1.0, bw * 0.28)
-                                drawRoundedRectPath(ctx, bx + 0.5, by + 0.5,
-                                                    bWidth, bHeight, br)
-                                ctx.strokeStyle = "rgba(255, 255, 255, 0.45)"
-                                ctx.lineWidth = bevelW
+                            var baseCol = root.selectedBorderColor
+
+                            ctx.save()
+                            ctx.setLineDash([])
+
+                            if (borderStyleCombo.currentIndex === 0) {
+                                // 0: Плоская
+                                drawRoundedRectPath(ctx, bx, by, bWidth,
+                                                    bHeight, br)
+                                ctx.strokeStyle = baseCol.toString()
+                                ctx.lineWidth = bw
                                 ctx.stroke()
-                                drawRoundedRectPath(ctx, bx - 0.5, by - 0.5,
-                                                    bWidth, bHeight, br)
-                                ctx.strokeStyle = "rgba(0, 0, 0, 0.5)"
-                                ctx.lineWidth = bevelW
+                            } else if (borderStyleCombo.currentIndex === 1) {
+                                // 1: Выпуклая (3D градиент)
+                                var grad = ctx.createLinearGradient(
+                                            drawX, drawY, drawX + drawW,
+                                            drawY + drawH)
+                                grad.addColorStop(0.0,
+                                                  Qt.lighter(baseCol,
+                                                             1.45).toString())
+                                grad.addColorStop(0.5, baseCol.toString())
+                                grad.addColorStop(1.0,
+                                                  Qt.darker(baseCol,
+                                                            1.6).toString())
+
+                                drawRoundedRectPath(ctx, bx, by, bWidth,
+                                                    bHeight, br)
+                                ctx.strokeStyle = grad
+                                ctx.lineWidth = bw
+                                ctx.stroke()
+
+                                var innerInset = Math.max(1.0, bw - 1.0)
+                                drawRoundedRectPath(
+                                            ctx, drawX + innerInset, drawY + innerInset, Math.max(
+                                                0, drawW - innerInset * 2),
+                                            Math.max(0,
+                                                     drawH - innerInset * 2), Math.max(
+                                                0, r - innerInset))
+                                ctx.strokeStyle = "rgba(0, 0, 0, 0.35)"
+                                ctx.lineWidth = 1.5
+                                ctx.stroke()
+                            } else if (borderStyleCombo.currentIndex === 2) {
+                                // 2: Двойная с бороздой
+                                drawRoundedRectPath(ctx, bx, by, bWidth,
+                                                    bHeight, br)
+                                ctx.strokeStyle = baseCol.toString()
+                                ctx.lineWidth = bw
+                                ctx.stroke()
+
+                                var grooveW = Math.max(1.5, bw * 0.3)
+                                drawRoundedRectPath(ctx, bx, by, bWidth,
+                                                    bHeight, br)
+                                ctx.strokeStyle = "rgba(0, 0, 0, 0.55)"
+                                ctx.lineWidth = grooveW
+                                ctx.stroke()
+
+                                drawRoundedRectPath(
+                                            ctx, bx + 0.8, by + 0.8, Math.max(
+                                                0, bWidth - 1.6), Math.max(
+                                                0, bHeight - 1.6), br)
+                                ctx.strokeStyle = "rgba(255, 255, 255, 0.35)"
+                                ctx.lineWidth = Math.max(1.0, grooveW * 0.5)
+                                ctx.stroke()
+                            } else if (borderStyleCombo.currentIndex === 3) {
+                                // 3: Пунктирная
+                                ctx.setLineDash([bw * 2.2, bw * 1.4])
+                                drawRoundedRectPath(ctx, bx, by, bWidth,
+                                                    bHeight, br)
+                                ctx.strokeStyle = baseCol.toString()
+                                ctx.lineWidth = bw
                                 ctx.stroke()
                             }
+                            ctx.restore()
                         }
                         ctx.restore()
                     }
@@ -519,11 +577,13 @@ Item {
             text: qsTr("ПРИМЕНИТЬ КО ВСЕМ ВЫБРАННЫМ")
             font.bold: true
             font.pointSize: 11
+
             enabled: (typeof imageProcessor !== "undefined"
                       && imageProcessor !== null) && root.editFolderPath !== ""
                      && root.getCheckedFileNames().length > 0
                      && (imageProcessor.progress === 0
                          || imageProcessor.progress === 100)
+
             contentItem: Text {
                 text: applyBtn.text
                 font: applyBtn.font
@@ -535,6 +595,7 @@ Item {
                 color: applyBtn.enabled ? (applyBtn.down ? "#2E7D32" : "#4CAF50") : (window.isDarkMode ? "#282C34" : "#E0E0E0")
                 radius: 6
             }
+
             onClicked: {
                 let filesToProcess = root.getCheckedFileNames()
                 if (filesToProcess.length === 0)
@@ -546,7 +607,7 @@ Item {
                             radiusUnitCombo.currentIndex === 1,
                             pixelEdgesCheck.checked, borderWidthSlider.value,
                             root.selectedBorderColor.toString(),
-                            borderBevelCheck.checked)
+                            borderStyleCombo.currentIndex)
             }
         }
     }
